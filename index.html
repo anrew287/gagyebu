@@ -173,6 +173,7 @@ div.card:active:not(:has(button:active,input:active,select:active,label:active,s
   <button type="button" data-tab="fixed">고정비</button>
   <button type="button" data-tab="stats">통계</button>
   <button type="button" data-tab="assets">자산현황</button>
+  <button type="button" data-tab="salary">연봉현황</button>
 </div></nav>
 <div class="app">
   <h1 id="title">홈</h1>
@@ -364,6 +365,30 @@ div.card:active:not(:has(button:active,input:active,select:active,label:active,s
       <p class="sub" style="margin:12px 0 0">거래내역과 자동으로 연결되지 않습니다. 잔액이 바뀌면 금액을 수정해 주세요.</p>
     </form>
   </section>
+
+  <section id="tab-salary" hidden>
+    <div class="card">
+      <div class="sub" id="sNowLabel">현재 연봉 (세전)</div>
+      <div class="big num" id="sNow"></div>
+      <div class="pair">
+        <div><div class="sub">직전보다</div><div class="num" id="sDiff"></div></div>
+        <div><div class="sub">12개월로 나누면</div><div class="num" id="sMonth"></div></div>
+      </div>
+    </div>
+    <form class="card" id="saForm" novalidate autocomplete="off">
+      <h2 id="saHead">연봉 추가</h2>
+      <div class="field"><label for="saDate">기준 날짜</label><input type="date" id="saDate" min="1900-01-01" max="2999-12-31"></div>
+      <div class="field"><label for="saAmount">연봉 (세전)</label>
+        <div class="money"><input type="text" id="saAmount" inputmode="numeric" placeholder="0"><span>원</span></div></div>
+      <p class="hint" id="saHint" hidden></p>
+      <p class="err" id="saErr" role="alert" hidden></p>
+      <div class="btns">
+        <button type="button" class="btn" id="saCancel" hidden>취소</button>
+        <button type="submit" class="btn main" id="saSave">추가</button>
+      </div>
+    </form>
+    <div class="card"><h2>연봉 기록</h2><div id="saList"></div></div>
+  </section>
   </main>
 </div>
 
@@ -381,7 +406,7 @@ const CATS = {
   saving:['예금/적금','투자','연금','비상금','기타']
 };
 const KINDS = {plus:['예금','투자','부동산','현금','기타 자산'], minus:['대출','카드값','기타 부채']};
-const TITLES = {home:'홈', list:'거래내역', fixed:'고정비', stats:'통계', assets:'자산현황'};
+const TITLES = {home:'홈', list:'거래내역', fixed:'고정비', stats:'통계', assets:'자산현황', salary:'연봉현황'};
 const MAX = 999999999999, NEW = '__new__';
 
 const $ = id => document.getElementById(id);
@@ -413,11 +438,13 @@ function clean(raw){
     .map(x => ({id:id(x.id), type:x.type, amount:x.amount, name:x.name, category:x.category, day:x.day, last:x.last, ...(text(x.account) && {account:x.account})}));
   const assets = raw.assets.map(a => a && a.side === 'minus' && a.kind === '카드' ? {...a, kind:'카드값'} : a).filter(a => a && Object.hasOwn(KINDS, a.side) && KINDS[a.side].includes(a.kind) && money(a.amount) && text(a.name))
     .map(a => ({id:id(a.id), side:a.side, kind:a.kind, name:a.name, amount:a.amount}));
-  return {transactions, assets, rules, skipped: raw.transactions.length + raw.assets.length + rawRules.length - transactions.length - assets.length - rules.length};
+  const rawSalaries = Array.isArray(raw.salaries) ? raw.salaries : [];
+  const salaries = rawSalaries.filter(x => x && money(x.amount) && x.amount > 0 && isDate(x.date)).map(x => ({id:id(x.id), date:x.date, amount:x.amount}));
+  return {transactions, assets, rules, salaries, skipped: raw.transactions.length + raw.assets.length + rawRules.length + rawSalaries.length - transactions.length - assets.length - rules.length - salaries.length};
 }
 function warn(msg){ $('warn').textContent = msg; $('warn').hidden = !msg; }
 function load(){
-  const empty = {transactions:[], assets:[], rules:[]};
+  const empty = {transactions:[], assets:[], rules:[], salaries:[]};
   let raw;
   try { raw = localStorage.getItem(KEY); }
   catch(e){ warn('이 환경에서는 브라우저 저장소를 쓸 수 없어 기록이 남지 않습니다. 비공개 모드를 끄거나 다른 브라우저에서 열어 주세요.'); return empty; }
@@ -429,14 +456,14 @@ function load(){
     try { localStorage.setItem(KEY+'.damaged', raw); } catch(e){}
     warn('저장된 데이터 일부를 읽지 못했습니다. 백업 파일이 있다면 홈 화면에서 복원해 주세요.');
   }
-  return c ? {transactions:c.transactions, assets:c.assets, rules:c.rules} : empty;
+  return c ? {transactions:c.transactions, assets:c.assets, rules:c.rules, salaries:c.salaries} : empty;
 }
 function save(){
   try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
   catch(e){ warn('저장하지 못했습니다. 저장 공간이 부족하거나 브라우저가 저장을 막고 있습니다. 지금 홈 화면에서 백업해 주세요.'); return false; }
 }
 let db = load();
-let tab = 'home', month = today().slice(0,7), filter = 'all', fCat = 'all', fText = '', allMonths = false, txType = 'expense', ruType = 'expense', editTx = null, editAs = null, editRu = null;
+let tab = 'home', month = today().slice(0,7), filter = 'all', fCat = 'all', fText = '', allMonths = false, txType = 'expense', ruType = 'expense', editTx = null, editAs = null, editRu = null, editSa = null;
 
 let toastTimer;
 function toast(msg){ $('toast').textContent = msg; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 2200); }
@@ -454,7 +481,7 @@ function moneyInput(input){
     input.setSelectionRange(pos, pos);
   });
 }
-['txAmount','asAmount','ruAmount'].forEach(i => moneyInput($(i)));
+['txAmount','asAmount','ruAmount','saAmount'].forEach(i => moneyInput($(i)));
 
 /* ---------- 계산 ---------- */
 const inMonth = m => db.transactions.filter(t => t.date.startsWith(m));
@@ -493,7 +520,7 @@ function render(fresh){
   $('months').hidden = !byMonth;
   if(byMonth) renderMonths();
   if(appeared) centerMonth(true);
-  ({home:renderHome, list:renderList, fixed:renderFixed, stats:renderStats, assets:renderAssets})[tab](fresh === true);
+  ({home:renderHome, list:renderList, fixed:renderFixed, stats:renderStats, assets:renderAssets, salary:renderSalary})[tab](fresh === true);
   scrollers.forEach(u => u());
 }
 function go(t){ const changed = t !== tab; tab = t;
@@ -942,6 +969,48 @@ $('asForm').onsubmit = e => {
   if(ok) toast(old ? '수정했습니다.' : '추가했습니다.');
 };
 
+/* ---------- 연봉 ---------- */
+const diffText = (now, before) => { const d = now-before; return d === 0 ? '변동 없음' : (d > 0 ? '+' : '−')+comma(d)+'원 ('+(d > 0 ? '+' : '−')+(Math.abs(d)/before*100).toFixed(1)+'%)'; };
+function renderSalary(fresh){
+  const list = [...db.salaries].sort((a,b) => b.date.localeCompare(a.date)), now = today(), i = list.findIndex(x => x.date <= now), cur = list[i], prev = cur && list[i+1];
+  $('sNowLabel').textContent = '현재 연봉 (세전)'+(cur ? ' · '+dateText(cur.date)+' 기준' : '');
+  count('sNow', cur ? cur.amount : 0, fresh); count('sMonth', cur ? Math.round(cur.amount/12) : 0, fresh);
+  $('sDiff').textContent = prev ? diffText(cur.amount, prev.amount) : '비교할 기록 없음';
+  $('saList').replaceChildren(...(list.length ? list.map((x,k) => el('div', {className:'row plain'}, el('span', {className:'title', textContent:dateText(x.date)}), el('span', {className:'amt num', textContent:won(x.amount)}),
+    el('div', {className:'acts'}, el('span', {textContent:(x.date > now ? '적용 예정 · ' : '')+(list[k+1] ? diffText(x.amount, list[k+1].amount) : '첫 기록')}), actionButtons(dateText(x.date)+' 연봉', () => startEditSa(x), () => removeSa(x))))) : [emptyMsg('기준 날짜와 연봉을 입력해 보세요.')]));
+}
+function saHint(){ const v = parseMoney($('saAmount').value); $('saHint').hidden = v < 1e4; $('saHint').textContent = (v >= 1e8 ? Math.floor(v/1e8).toLocaleString('ko-KR')+'억 ' : '')+(v%1e8 >= 1e4 ? Math.floor(v%1e8/1e4).toLocaleString('ko-KR')+'만 ' : '')+(v%1e4 ? comma(v%1e4) : '')+'원'; $('saHint').textContent = $('saHint').textContent.replace(' 원','원'); }
+$('saAmount').addEventListener('input', saHint);
+function resetSa(){
+  editSa = null; $('saHead').textContent = '연봉 추가'; $('saSave').textContent = '추가'; $('saCancel').hidden = true;
+  $('saDate').value = today(); $('saAmount').value = ''; saHint(); showErr('saErr','');
+}
+function startEditSa(x){
+  editSa = x.id; $('saHead').textContent = '연봉 수정'; $('saSave').textContent = '수정 저장'; $('saCancel').hidden = false;
+  $('saDate').value = x.date; $('saAmount').value = comma(x.amount); saHint(); showErr('saErr','');
+  $('saForm').scrollIntoView({block:'center'}); $('saAmount').focus({preventScroll:true});
+}
+function removeSa(x){
+  if(!confirm(dateText(x.date)+' 연봉 '+won(x.amount)+' 기록을 삭제할까요?')) return;
+  db.salaries = db.salaries.filter(y => y.id !== x.id);
+  if(editSa === x.id) resetSa();
+  if(save()) toast('삭제했습니다.');
+  render();
+}
+$('saCancel').onclick = resetSa;
+$('saForm').onsubmit = e => {
+  e.preventDefault();
+  const date = $('saDate').value, amount = parseMoney($('saAmount').value);
+  if(!date || !$('saDate').validity.valid) return showErr('saErr','기준 날짜를 바르게 선택해 주세요.','saDate');
+  if(!amount) return showErr('saErr','연봉을 1원 이상 입력해 주세요.','saAmount');
+  if(db.salaries.some(x => x.date === date && x.id !== editSa)) return showErr('saErr','같은 기준 날짜의 연봉이 이미 있습니다. 아래 기록에서 수정해 주세요.','saDate');
+  const old = editSa && db.salaries.find(x => x.id === editSa);
+  if(old) Object.assign(old, {date, amount}); else db.salaries.push({id:uid(), date, amount});
+  const ok = save(); resetSa(); render();
+  if(document.activeElement) document.activeElement.blur();
+  if(ok) toast(old ? '수정했습니다.' : '추가했습니다.');
+};
+
 /* ---------- 백업·복원 ---------- */
 $('backup').onclick = () => {
   const blob = new Blob([JSON.stringify({app:'gagyebu', version:1, exportedAt:new Date().toISOString(), ...db}, null, 2)], {type:'application/json'});
@@ -955,12 +1024,12 @@ $('file').onchange = async () => {
   const f = $('file').files[0]; $('file').value = '';
   if(!f) return;
   let c = null; try { c = clean(JSON.parse(await f.text())); } catch(e){}
-  if(!c || (c.skipped && !c.transactions.length && !c.assets.length && !c.rules.length)) return alert('이 가계부의 백업 파일이 아니거나 파일이 손상되었습니다. 지금 데이터는 그대로입니다.');
-  const msg = '백업 파일: 거래 '+c.transactions.length+'건, 자산·부채 '+c.assets.length+'건, 매달 반복 '+c.rules.length+'건'+(c.skipped ? '\n(읽을 수 없는 '+c.skipped+'건은 제외됩니다)' : '')
-    +'\n현재 데이터: 거래 '+db.transactions.length+'건, 자산·부채 '+db.assets.length+'건, 매달 반복 '+db.rules.length+'건\n\n현재 데이터를 지우고 백업 내용으로 바꿀까요?';
+  if(!c || (c.skipped && !c.transactions.length && !c.assets.length && !c.rules.length && !c.salaries.length)) return alert('이 가계부의 백업 파일이 아니거나 파일이 손상되었습니다. 지금 데이터는 그대로입니다.');
+  const msg = '백업 파일: 거래 '+c.transactions.length+'건, 자산·부채 '+c.assets.length+'건, 매달 반복 '+c.rules.length+'건, 연봉 '+c.salaries.length+'건'+(c.skipped ? '\n(읽을 수 없는 '+c.skipped+'건은 제외됩니다)' : '')
+    +'\n현재 데이터: 거래 '+db.transactions.length+'건, 자산·부채 '+db.assets.length+'건, 매달 반복 '+db.rules.length+'건, 연봉 '+db.salaries.length+'건\n\n현재 데이터를 지우고 백업 내용으로 바꿀까요?';
   if(!confirm(msg)) return;
-  db = {transactions:c.transactions, assets:c.assets, rules:c.rules};
-  warn(''); const ok = save(), n = autoRecord(); resetTx(); resetAs(); resetRu(); render();
+  db = {transactions:c.transactions, assets:c.assets, rules:c.rules, salaries:c.salaries};
+  warn(''); const ok = save(), n = autoRecord(); resetTx(); resetAs(); resetRu(); resetSa(); render();
   if(ok) toast('복원했습니다.'+(n ? ' 밀린 반복 거래 '+n+'건도 기록했습니다.' : ''));
 };
 
@@ -980,7 +1049,7 @@ scroller($('tabs')); scroller($('months'));
 function runAuto(){ const n = autoRecord(); if(n) toast('매달 반복 거래 '+n+'건을 자동으로 기록했습니다.'); return n; }
 // 앱을 켜 둔 채 날짜가 바뀌어도, 다시 화면으로 돌아오면 기록합니다.
 document.addEventListener('visibilitychange', () => { if(!document.hidden && runAuto()) render(); });
-runAuto(); resetTx(); resetRu(); render(true); centerMonth(true);
+runAuto(); resetTx(); resetRu(); resetSa(); render(true); centerMonth(true);
 </script>
 <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js" onload="chartLoaded(true)" onerror="chartLoaded(false)"></script>
 </body>
