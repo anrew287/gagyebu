@@ -372,8 +372,16 @@ div.card:active:not(:has(button:active,input:active,select:active,label:active,s
       <div class="big num" id="sNow"></div>
       <div class="pair">
         <div><div class="sub">직전보다</div><div class="num" id="sDiff"></div></div>
-        <div><div class="sub">12개월로 나누면</div><div class="num" id="sMonth"></div></div>
+        <div><div class="sub">월 실수령액</div><div class="num" id="sNet"></div></div>
+        <div><div class="sub">세전 월 금액 (연봉÷12)</div><div class="num" id="sMonth"></div></div>
+        <div><div class="sub">실수령 직전보다</div><div class="num" id="sNetDiff"></div></div>
       </div>
+    </div>
+    <div class="card">
+      <h2>연봉 인상률</h2>
+      <div class="chart" id="raiseBox"><canvas id="raise" role="img" aria-label="연봉 인상률 막대 차트. 아래 연봉 기록에서 숫자를 볼 수 있습니다."></canvas></div>
+      <p class="empty" id="raiseMsg" hidden></p>
+      <p class="hint" id="raiseNote" style="margin:10px 0 0" hidden></p>
     </div>
     <form class="card" id="saForm" novalidate autocomplete="off">
       <h2 id="saHead">연봉 추가</h2>
@@ -381,6 +389,9 @@ div.card:active:not(:has(button:active,input:active,select:active,label:active,s
       <div class="field"><label for="saAmount">연봉 (세전)</label>
         <div class="money"><input type="text" id="saAmount" inputmode="numeric" placeholder="0"><span>원</span></div></div>
       <p class="hint" id="saHint" hidden></p>
+      <div class="field"><label for="saNet">월 실수령액 (선택)</label>
+        <div class="money"><input type="text" id="saNet" inputmode="numeric" placeholder="0"><span>원</span></div></div>
+      <p class="hint" id="saNetHint" hidden></p>
       <p class="err" id="saErr" role="alert" hidden></p>
       <div class="btns">
         <button type="button" class="btn" id="saCancel" hidden>취소</button>
@@ -439,7 +450,7 @@ function clean(raw){
   const assets = raw.assets.map(a => a && a.side === 'minus' && a.kind === '카드' ? {...a, kind:'카드값'} : a).filter(a => a && Object.hasOwn(KINDS, a.side) && KINDS[a.side].includes(a.kind) && money(a.amount) && text(a.name))
     .map(a => ({id:id(a.id), side:a.side, kind:a.kind, name:a.name, amount:a.amount}));
   const rawSalaries = Array.isArray(raw.salaries) ? raw.salaries : [];
-  const salaries = rawSalaries.filter(x => x && money(x.amount) && x.amount > 0 && isDate(x.date)).map(x => ({id:id(x.id), date:x.date, amount:x.amount}));
+  const salaries = rawSalaries.filter(x => x && money(x.amount) && x.amount > 0 && isDate(x.date)).map(x => ({id:id(x.id), date:x.date, amount:x.amount, ...(money(x.net) && x.net > 0 && {net:x.net})}));
   return {transactions, assets, rules, salaries, skipped: raw.transactions.length + raw.assets.length + rawRules.length + rawSalaries.length - transactions.length - assets.length - rules.length - salaries.length};
 }
 function warn(msg){ $('warn').textContent = msg; $('warn').hidden = !msg; }
@@ -481,7 +492,7 @@ function moneyInput(input){
     input.setSelectionRange(pos, pos);
   });
 }
-['txAmount','asAmount','ruAmount','saAmount'].forEach(i => moneyInput($(i)));
+['txAmount','asAmount','ruAmount','saAmount','saNet'].forEach(i => moneyInput($(i)));
 
 /* ---------- 계산 ---------- */
 const inMonth = m => db.transactions.filter(t => t.date.startsWith(m));
@@ -971,23 +982,51 @@ $('asForm').onsubmit = e => {
 
 /* ---------- 연봉 ---------- */
 const diffText = (now, before) => { const d = now-before; return d === 0 ? '변동 없음' : (d > 0 ? '+' : '−')+comma(d)+'원 ('+(d > 0 ? '+' : '−')+(Math.abs(d)/before*100).toFixed(1)+'%)'; };
+let raiseChart = null;
+const raiseLabels = {id:'raiseLabels', afterDatasetsDraw(c){
+  const x = c.ctx; x.save(); x.fillStyle = css('--ink'); x.font = '700 13px '+getComputedStyle(document.body).fontFamily; x.textAlign = 'center';
+  c.getDatasetMeta(0).data.forEach((b,i) => { const v = c.data.datasets[0].data[i]; x.textBaseline = v < 0 ? 'top' : 'bottom'; x.fillText(rateText(v), b.x, b.y+(v < 0 ? 5 : -5)); });
+  x.restore();
+}};
+const rateText = v => (v > 0 ? '+' : v < 0 ? '−' : '')+Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 1)+'%';
+function renderRaise(list, now, fresh){
+  if(raiseChart){ raiseChart.destroy(); raiseChart = null; }
+  const all = list.slice(0,-1).map((x,k) => ({x, prev:list[k+1], rate:(x.amount-list[k+1].amount)/list[k+1].amount*100})).reverse(), data = all.slice(-6), ready = typeof Chart !== 'undefined';
+  $('raiseBox').hidden = !data.length || !ready; $('raiseMsg').hidden = data.length > 0 && ready;
+  $('raiseMsg').textContent = !data.length ? '연봉을 두 번 이상 기록하면 인상률 그래프가 나옵니다.' : chartFailed ? '인터넷에 연결되지 않아 그래프를 불러오지 못했습니다. 아래 연봉 기록에서 인상률을 볼 수 있습니다.' : '그래프를 불러오는 중입니다.';
+  const notes = [all.length > 6 && '최근 6번만 표시합니다.', data.some(d => d.x.date > now) && '옅은 막대는 적용 예정인 연봉입니다.'].filter(Boolean);
+  $('raiseNote').textContent = notes.join(' '); $('raiseNote').hidden = !notes.length || !data.length || !ready;
+  if(!data.length || !ready) return;
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.color = css('--sub');
+  const color = d => css(d.rate < 0 ? '--expense' : '--income')+(d.x.date > now ? '66' : '');
+  raiseChart = new Chart($('raise'), {type:'bar', plugins:[raiseLabels],
+    data:{labels:data.map(d => [d.x.date.slice(0,4), Number(d.x.date.slice(5,7))+'월']), datasets:[{data:data.map(d => d.rate), backgroundColor:data.map(color), borderRadius:6, maxBarThickness:32}]},
+    options:{maintainAspectRatio:false, animation:fresh && !calm.matches ? {duration:800, easing:'easeOutQuart'} : false, interaction:{mode:'index',intersect:false},
+      layout:{padding:{top:24, bottom:data.some(d => d.rate < 0) ? 22 : 0}},
+      plugins:{legend:{display:false}, tooltip:{displayColors:false, callbacks:{title:a => dateText(data[a[0].dataIndex].x.date), label:c => { const d = data[c.dataIndex]; return [won(d.prev.amount)+' → '+won(d.x.amount), '인상률 '+rateText(d.rate)]; }}}},
+      scales:{x:{grid:{display:false}, border:{display:false}}, y:{beginAtZero:true, grid:{color:css('--line')}, border:{display:false}, ticks:{maxTicksLimit:5, callback:v => v+'%'}}}}});
+}
 function renderSalary(fresh){
   const list = [...db.salaries].sort((a,b) => b.date.localeCompare(a.date)), now = today(), i = list.findIndex(x => x.date <= now), cur = list[i], prev = cur && list[i+1];
   $('sNowLabel').textContent = '현재 연봉 (세전)'+(cur ? ' · '+dateText(cur.date)+' 기준' : '');
   count('sNow', cur ? cur.amount : 0, fresh); count('sMonth', cur ? Math.round(cur.amount/12) : 0, fresh);
+  $('sNet').textContent = cur && cur.net ? won(cur.net) : '입력 안 함';
+  $('sNetDiff').textContent = cur && prev && cur.net && prev.net ? diffText(cur.net, prev.net) : '비교할 기록 없음';
   $('sDiff').textContent = prev ? diffText(cur.amount, prev.amount) : '비교할 기록 없음';
+  renderRaise(list, now, fresh);
   $('saList').replaceChildren(...(list.length ? list.map((x,k) => el('div', {className:'row plain'}, el('span', {className:'title', textContent:dateText(x.date)}), el('span', {className:'amt num', textContent:won(x.amount)}),
-    el('div', {className:'acts'}, el('span', {textContent:(x.date > now ? '적용 예정 · ' : '')+(list[k+1] ? diffText(x.amount, list[k+1].amount) : '첫 기록')}), actionButtons(dateText(x.date)+' 연봉', () => startEditSa(x), () => removeSa(x))))) : [emptyMsg('기준 날짜와 연봉을 입력해 보세요.')]));
+    el('div', {className:'acts'}, el('span', {}, (x.date > now ? '적용 예정 · ' : '')+(list[k+1] ? diffText(x.amount, list[k+1].amount) : '첫 기록'), ...(x.net ? [el('br'), '월 실수령 '+won(x.net)] : [])), actionButtons(dateText(x.date)+' 연봉', () => startEditSa(x), () => removeSa(x))))) : [emptyMsg('기준 날짜와 연봉을 입력해 보세요.')]));
 }
-function saHint(){ const v = parseMoney($('saAmount').value); $('saHint').hidden = v < 1e4; $('saHint').textContent = (v >= 1e8 ? Math.floor(v/1e8).toLocaleString('ko-KR')+'억 ' : '')+(v%1e8 >= 1e4 ? Math.floor(v%1e8/1e4).toLocaleString('ko-KR')+'만 ' : '')+(v%1e4 ? comma(v%1e4) : '')+'원'; $('saHint').textContent = $('saHint').textContent.replace(' 원','원'); }
-$('saAmount').addEventListener('input', saHint);
+const readable = v => [[1e8,'억'],[1e4,'만'],[1,'']].map(([u,n]) => { const q = Math.floor(v/u); v %= u; return q ? q.toLocaleString('ko-KR')+n : ''; }).filter(Boolean).join(' ')+'원';
+function saHint(){ for(const [i,h] of [['saAmount','saHint'],['saNet','saNetHint']]){ const v = parseMoney($(i).value); $(h).hidden = v < 1e4; $(h).textContent = readable(v); } }
+$('saAmount').addEventListener('input', saHint); $('saNet').addEventListener('input', saHint);
 function resetSa(){
   editSa = null; $('saHead').textContent = '연봉 추가'; $('saSave').textContent = '추가'; $('saCancel').hidden = true;
-  $('saDate').value = today(); $('saAmount').value = ''; saHint(); showErr('saErr','');
+  $('saDate').value = today(); $('saAmount').value = $('saNet').value = ''; saHint(); showErr('saErr','');
 }
 function startEditSa(x){
   editSa = x.id; $('saHead').textContent = '연봉 수정'; $('saSave').textContent = '수정 저장'; $('saCancel').hidden = false;
-  $('saDate').value = x.date; $('saAmount').value = comma(x.amount); saHint(); showErr('saErr','');
+  $('saDate').value = x.date; $('saAmount').value = comma(x.amount); $('saNet').value = x.net ? comma(x.net) : ''; saHint(); showErr('saErr','');
   $('saForm').scrollIntoView({block:'center'}); $('saAmount').focus({preventScroll:true});
 }
 function removeSa(x){
@@ -1004,8 +1043,10 @@ $('saForm').onsubmit = e => {
   if(!date || !$('saDate').validity.valid) return showErr('saErr','기준 날짜를 바르게 선택해 주세요.','saDate');
   if(!amount) return showErr('saErr','연봉을 1원 이상 입력해 주세요.','saAmount');
   if(db.salaries.some(x => x.date === date && x.id !== editSa)) return showErr('saErr','같은 기준 날짜의 연봉이 이미 있습니다. 아래 기록에서 수정해 주세요.','saDate');
+  const net = parseMoney($('saNet').value) || undefined;
+  if(net > amount/12 && !confirm('월 실수령액이 세전 월 금액('+won(Math.round(amount/12))+')보다 많습니다. 한 달에 받는 금액이 맞나요?')) return $('saNet').focus();
   const old = editSa && db.salaries.find(x => x.id === editSa);
-  if(old) Object.assign(old, {date, amount}); else db.salaries.push({id:uid(), date, amount});
+  if(old) Object.assign(old, {date, amount, net}); else db.salaries.push({id:uid(), date, amount, net});
   const ok = save(); resetSa(); render();
   if(document.activeElement) document.activeElement.blur();
   if(ok) toast(old ? '수정했습니다.' : '추가했습니다.');
@@ -1041,10 +1082,10 @@ $('goAdd').onclick = () => go('list');
 // 다른 창에서 바뀐 내용을 반영해 서로 덮어쓰지 않게 합니다.
 addEventListener('storage', e => { if(e.key === KEY || e.key === null){ db = load(); render(); } });
 // 글꼴이 늦게 도착하면 차트 글자와 버튼 위치를 한 번 더 맞춤
-if(document.fonts) document.fonts.addEventListener('loadingdone', () => { charts.forEach(c => c.update('none')); scrollers.forEach(u => u()); });
+if(document.fonts) document.fonts.addEventListener('loadingdone', () => { [...charts, raiseChart].forEach(c => c && c.update('none')); scrollers.forEach(u => u()); });
 document.addEventListener('touchstart', () => {}, {passive:true}); // 아이폰에서 눌림 효과가 나오게 함
 let chartFailed = false;
-function chartLoaded(ok){ chartFailed = !ok; if(tab === 'stats') renderStats(true); }
+function chartLoaded(ok){ chartFailed = !ok; if(tab === 'stats') renderStats(true); if(tab === 'salary') renderSalary(true); }
 scroller($('tabs')); scroller($('months'));
 function runAuto(){ const n = autoRecord(); if(n) toast('매달 반복 거래 '+n+'건을 자동으로 기록했습니다.'); return n; }
 // 앱을 켜 둔 채 날짜가 바뀌어도, 다시 화면으로 돌아오면 기록합니다.
