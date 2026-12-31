@@ -90,7 +90,7 @@ select{padding-right:32px;text-overflow:ellipsis;background-repeat:no-repeat;bac
 .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:700;box-shadow:0 1px 4px rgba(25,31,40,.12)}
 .btn{height:54px;border-radius:12px;background:var(--bg);color:var(--sub);padding:0 16px;font-weight:700;width:100%}
 .btn.main{background:var(--main);color:#fff}
-#goAdd{margin-bottom:12px}
+#goAdd,#goRule{margin-bottom:12px}
 .btns{display:flex;gap:8px}
 .err{color:var(--danger);font-size:14px;font-weight:500;margin:0 0 12px}
 
@@ -127,6 +127,18 @@ th{color:var(--sub);font-weight:500}
   background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .25s,transform .35s var(--ease);z-index:9}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;margin-bottom:8px;font-size:16px;font-weight:600;color:var(--ink);cursor:pointer}
+.switch input{-webkit-appearance:none;appearance:none;flex:none;width:52px;height:32px;margin:0;border-radius:999px;background:#D1D6DB;position:relative;cursor:pointer;transition:background-color .2s}
+.switch input::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(25,31,40,.2);transition:transform .25s var(--ease)}
+.switch input:checked{background:var(--main)}.switch input:checked::after{transform:translateX(20px)}
+.hint{color:var(--sub);font-size:14px;margin:-4px 0 14px}
+.split{display:flex;gap:2px;height:14px;margin:4px 0 14px}.split i+i::after{content:none}
+.other{background:#FFB3BA}
+.line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0}
+.line>span:first-child{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere;color:var(--sub);font-weight:500}
+.line .num{font-size:18px;font-weight:700}
+.line.all{border-top:1px solid var(--line);margin-top:6px;padding-top:12px}
+
 /* 등장: 탭이 화면에 나타날 때마다 위에서부터 차례로 재생 */
 section>*{animation:rise .6s var(--ease) backwards}
 section>:nth-child(2){animation-delay:.06s}section>:nth-child(3){animation-delay:.12s}section>:nth-child(4){animation-delay:.18s}
@@ -147,6 +159,7 @@ div.card:active:not(:has(button:active,input:active,select:active,label:active,s
 <nav aria-label="탭"><div class="scroller" id="tabs">
   <button type="button" data-tab="home">홈</button>
   <button type="button" data-tab="list">거래내역</button>
+  <button type="button" data-tab="fixed">고정비</button>
   <button type="button" data-tab="stats">통계</button>
   <button type="button" data-tab="assets">자산현황</button>
 </div></nav>
@@ -199,6 +212,16 @@ div.card:active:not(:has(button:active,input:active,select:active,label:active,s
         <div class="field"><label for="txCat">카테고리</label><select id="txCat"></select></div>
       </div>
       <div class="field" id="newCatBox" hidden><label for="txNewCat">새 카테고리 이름</label><input type="text" id="txNewCat" maxlength="12" placeholder="예: 반려동물"></div>
+      <div class="field"><label for="txAcc" id="txAccLabel">통장</label><select id="txAcc"></select></div>
+      <div class="field" id="newAccBox" hidden><label for="txNewAcc">새 통장·카드 이름</label><input type="text" id="txNewAcc" maxlength="20" placeholder="예: 국민은행 생활비"></div>
+      <div id="repBox">
+        <label class="switch" for="txRep">매달 반복해서 자동 기록<input type="checkbox" id="txRep" role="switch"></label>
+        <div id="repMore" hidden>
+          <div class="field"><label for="txDay">매달 기록할 날</label><select id="txDay"></select></div>
+          <p class="hint" id="txHint"></p>
+        </div>
+      </div>
+      <p class="hint" id="txRuleNote" hidden>매달 반복으로 기록된 거래입니다. 여기서 고치면 이 거래만 바뀌고, 다음 달부터의 내용은 고정비 탭에서 바꿀 수 있습니다.</p>
       <p class="err" id="txErr" role="alert" hidden></p>
       <div class="btns">
         <button type="button" class="btn" id="txCancel" hidden>취소</button>
@@ -217,10 +240,59 @@ div.card:active:not(:has(button:active,input:active,select:active,label:active,s
         <div class="field"><label for="fMonth">월</label><select id="fMonth"></select></div>
         <div class="field"><label for="fCat">카테고리</label><select id="fCat"></select></div>
       </div>
-      <div class="field"><label for="fText">검색</label><input type="text" id="fText" enterkeyhint="search" autocomplete="off" placeholder="항목명, 카테고리, 금액"></div>
+      <div class="field"><label for="fText">검색</label><input type="text" id="fText" enterkeyhint="search" autocomplete="off" placeholder="항목명, 카테고리, 통장, 금액"></div>
       <div class="found"><span class="sub" id="fSum"></span><button type="button" id="fReset">필터 초기화</button></div>
       <div id="list"></div>
     </div>
+  </section>
+
+  <section id="tab-fixed" hidden>
+    <div class="card">
+      <div class="sub">매달 나가는 고정비</div>
+      <div class="big num" id="fFixed"></div>
+      <div class="pair">
+        <div><div class="sub">매달 저축/투자</div><div class="num" id="fSaving"></div></div>
+        <div><div class="sub">둘을 더하면</div><div class="num" id="fBoth"></div></div>
+      </div>
+    </div>
+    <button type="button" class="btn main" id="goRule">매달 반복 추가하기</button>
+    <div class="card">
+      <h2 id="fMonthHead"></h2>
+      <div class="track split" aria-hidden="true"><i class="expense" id="fBarA"></i><i class="other" id="fBarB"></i></div>
+      <div class="line"><span><i class="dot expense"></i>고정비</span><span class="num" id="fDone"></span></div>
+      <div class="line"><span><i class="dot other"></i>그 외 지출</span><span class="num" id="fOther"></span></div>
+      <div class="line all"><span>지출 합계</span><span class="num" id="fTotal"></span></div>
+      <div class="line" id="fLeftRow"><span>이번 달 앞으로 나갈 고정비</span><span class="num" id="fLeft"></span></div>
+    </div>
+    <div class="card"><h2>고정비 (날짜순)</h2><div id="ruleExpense"></div></div>
+    <div class="card" id="accCard"><h2>통장별 매달 나가는 고정비</h2><div id="accList"></div></div>
+    <div class="card"><h2>매달 저축/투자</h2><div id="ruleSaving"></div></div>
+    <div class="card" id="incomeCard"><h2>매달 수입</h2><div id="ruleIncome"></div></div>
+    <form class="card" id="ruForm" novalidate autocomplete="off">
+      <h2 id="ruHead">매달 반복 추가</h2>
+      <div class="seg" id="ruType" role="group" aria-label="유형">
+        <button type="button" data-v="income">수입</button>
+        <button type="button" data-v="expense">지출</button>
+        <button type="button" data-v="saving">저축/투자</button>
+      </div>
+      <div class="field"><label for="ruAmount">금액</label>
+        <div class="money"><input type="text" id="ruAmount" inputmode="numeric" placeholder="0"><span>원</span></div></div>
+      <div class="field"><label for="ruName">항목명</label><input type="text" id="ruName" maxlength="40" placeholder="예: 월세"></div>
+      <div class="two">
+        <div class="field"><label for="ruDay">매달 기록할 날</label><select id="ruDay"></select></div>
+        <div class="field"><label for="ruCat">카테고리</label><select id="ruCat"></select></div>
+      </div>
+      <div class="field" id="ruNewCatBox" hidden><label for="ruNewCat">새 카테고리 이름</label><input type="text" id="ruNewCat" maxlength="12" placeholder="예: 반려동물"></div>
+      <div class="field"><label for="ruAcc" id="ruAccLabel">통장</label><select id="ruAcc"></select></div>
+      <div class="field" id="ruNewAccBox" hidden><label for="ruNewAcc">새 통장·카드 이름</label><input type="text" id="ruNewAcc" maxlength="20" placeholder="예: 국민은행 생활비"></div>
+      <div class="field" id="ruStartBox"><label for="ruStart">언제부터 기록할까요?</label><select id="ruStart"><option value="0">이번 달부터</option><option value="1">다음 달부터 (이번 달은 이미 기록함)</option></select></div>
+      <p class="hint" id="ruHint"></p>
+      <p class="err" id="ruErr" role="alert" hidden></p>
+      <div class="btns">
+        <button type="button" class="btn" id="ruCancel" hidden>취소</button>
+        <button type="submit" class="btn main" id="ruSave">추가</button>
+      </div>
+    </form>
   </section>
 
   <section id="tab-stats" hidden>
@@ -281,7 +353,7 @@ const CATS = {
   saving:['예금/적금','투자','연금','비상금','기타']
 };
 const KINDS = {plus:['예금','투자','부동산','현금','기타 자산'], minus:['대출','카드값','기타 부채']};
-const TITLES = {home:'홈', list:'거래내역', stats:'통계', assets:'자산현황'};
+const TITLES = {home:'홈', list:'거래내역', fixed:'고정비', stats:'통계', assets:'자산현황'};
 const MAX = 999999999999, NEW = '__new__';
 
 const $ = id => document.getElementById(id);
@@ -304,14 +376,19 @@ function clean(raw){
   const text = v => typeof v === 'string' && v.trim() !== '';
   const realDate = v => { if(!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false; const [y,m,d] = v.split('-').map(Number); const t = new Date(y,m-1,d); return y >= 1900 && t.getMonth() === m-1 && t.getDate() === d; };
   const transactions = raw.transactions.filter(t => t && Object.hasOwn(TYPES, t.type) && money(t.amount) && t.amount > 0 && text(t.name) && text(t.category) && realDate(t.date))
-    .map(t => ({id:id(t.id), type:t.type, amount:t.amount, name:t.name, date:t.date, category:t.category, created:Number(t.created)||0}));
+    .map(t => ({id:id(t.id), type:t.type, amount:t.amount, name:t.name, date:t.date, category:t.category, created:Number(t.created)||0,
+      ...(text(t.account) && {account:t.account}), ...(text(t.ruleId) && {ruleId:t.ruleId})}));
+  const rawRules = Array.isArray(raw.rules) ? raw.rules : []; // 반복 기능이 없던 때의 데이터에는 rules가 없음
+  const rules = rawRules.filter(x => x && Object.hasOwn(TYPES, x.type) && money(x.amount) && x.amount > 0 && text(x.name) && text(x.category)
+      && Number.isInteger(x.day) && x.day >= 1 && x.day <= 31 && /^(19|2\d)\d{2}-(0[1-9]|1[0-2])$/.test(x.last))
+    .map(x => ({id:id(x.id), type:x.type, amount:x.amount, name:x.name, category:x.category, day:x.day, last:x.last, ...(text(x.account) && {account:x.account})}));
   const assets = raw.assets.map(a => a && a.side === 'minus' && a.kind === '카드' ? {...a, kind:'카드값'} : a).filter(a => a && Object.hasOwn(KINDS, a.side) && KINDS[a.side].includes(a.kind) && money(a.amount) && text(a.name))
     .map(a => ({id:id(a.id), side:a.side, kind:a.kind, name:a.name, amount:a.amount}));
-  return {transactions, assets, skipped: raw.transactions.length + raw.assets.length - transactions.length - assets.length};
+  return {transactions, assets, rules, skipped: raw.transactions.length + raw.assets.length + rawRules.length - transactions.length - assets.length - rules.length};
 }
 function warn(msg){ $('warn').textContent = msg; $('warn').hidden = !msg; }
 function load(){
-  const empty = {transactions:[], assets:[]};
+  const empty = {transactions:[], assets:[], rules:[]};
   let raw;
   try { raw = localStorage.getItem(KEY); }
   catch(e){ warn('이 환경에서는 브라우저 저장소를 쓸 수 없어 기록이 남지 않습니다. 비공개 모드를 끄거나 다른 브라우저에서 열어 주세요.'); return empty; }
@@ -323,14 +400,14 @@ function load(){
     try { localStorage.setItem(KEY+'.damaged', raw); } catch(e){}
     warn('저장된 데이터 일부를 읽지 못했습니다. 백업 파일이 있다면 홈 화면에서 복원해 주세요.');
   }
-  return c ? {transactions:c.transactions, assets:c.assets} : empty;
+  return c ? {transactions:c.transactions, assets:c.assets, rules:c.rules} : empty;
 }
 function save(){
   try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
   catch(e){ warn('저장하지 못했습니다. 저장 공간이 부족하거나 브라우저가 저장을 막고 있습니다. 지금 홈 화면에서 백업해 주세요.'); return false; }
 }
 let db = load();
-let tab = 'home', month = today().slice(0,7), filter = 'all', fCat = 'all', fText = '', allMonths = false, txType = 'expense', editTx = null, editAs = null;
+let tab = 'home', month = today().slice(0,7), filter = 'all', fCat = 'all', fText = '', allMonths = false, txType = 'expense', ruType = 'expense', editTx = null, editAs = null, editRu = null;
 
 let toastTimer;
 function toast(msg){ $('toast').textContent = msg; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 2200); }
@@ -348,28 +425,52 @@ function moneyInput(input){
     input.setSelectionRange(pos, pos);
   });
 }
-moneyInput($('txAmount')); moneyInput($('asAmount'));
+['txAmount','asAmount','ruAmount'].forEach(i => moneyInput($(i)));
 
 /* ---------- 계산 ---------- */
 const inMonth = m => db.transactions.filter(t => t.date.startsWith(m));
 const total = (list, type) => list.reduce((s,t) => t.type === type ? s + t.amount : s, 0);
 const byNewest = (a,b) => b.date.localeCompare(a.date) || b.created - a.created;
 
+/* ---------- 매달 반복 ----------
+   rule.last = 마지막으로 기록을 마친 달. 그다음 달부터 오늘까지 날짜가 된 것만 기록하므로
+   앱을 여러 번 열어도 겹치지 않고, 자동 기록된 거래를 지워도 다시 생기지 않습니다. */
+function dueDate(day, m){ const [y,mo] = m.split('-').map(Number); return m+'-'+pad(Math.min(day, new Date(y, mo, 0).getDate())); }
+const nextDue = x => dueDate(x.day, shiftMonth(x.last, 1));
+function autoRecord(){
+  const now = today(); let n = 0, moved = false;
+  for(const x of db.rules){
+    for(let date = nextDue(x); date <= now; date = nextDue(x)){
+      const m = date.slice(0,7), id = x.id+':'+m;
+      if(!db.transactions.some(t => t.id === id)){
+        db.transactions.push({id, type:x.type, amount:x.amount, name:x.name, date, category:x.category, created:Date.now(), ...(x.account && {account:x.account}), ruleId:x.id});
+        n++;
+      }
+      x.last = m; moved = true;
+    }
+  }
+  if(moved) save();
+  return n;
+}
+
 /* ---------- 화면 ---------- */
 function press(box, v){ box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); }
 function render(fresh){
   for(const t in TITLES) $('tab-'+t).hidden = t !== tab;
   document.querySelectorAll('nav button').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'));
-  const byMonth = tab === 'home' || tab === 'stats';
-  $('title').textContent = byMonth ? monthLabel(month) : TITLES[tab];
+  const byMonth = tab === 'home' || tab === 'stats' || tab === 'fixed';
+  $('title').textContent = tab === 'home' || tab === 'stats' ? monthLabel(month) : TITLES[tab];
   const appeared = byMonth && $('months').hidden;
   $('months').hidden = !byMonth;
   if(byMonth) renderMonths();
   if(appeared) centerMonth(true);
-  ({home:renderHome, list:renderList, stats:renderStats, assets:renderAssets})[tab](fresh === true);
+  ({home:renderHome, list:renderList, fixed:renderFixed, stats:renderStats, assets:renderAssets})[tab](fresh === true);
   scrollers.forEach(u => u());
 }
-function go(t){ const changed = t !== tab; tab = t; render(changed); window.scrollTo(0,0); center($('tabs'), $('tabs').querySelector('[aria-current=page]')); }
+function go(t){ const changed = t !== tab; tab = t;
+  if(changed && t === 'list' && !editTx) fillForm('tx', txType, $('txCat').value, $('txAcc').value);
+  if(changed && t === 'fixed' && !editRu) fillForm('ru', ruType, $('ruCat').value, $('ruAcc').value);
+  render(changed); window.scrollTo(0,0); center($('tabs'), $('tabs').querySelector('[aria-current=page]')); }
 
 /* ---------- 가로로 넘기는 버튼 줄 ---------- */
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
@@ -433,7 +534,8 @@ function count(id, value, fresh){
 }
 
 function txRow(t, actions, showDate){
-  const meta = (showDate ? Number(t.date.slice(5,7))+'월 '+Number(t.date.slice(8))+'일 · ' : '') + TYPES[t.type] + ' · ' + t.category;
+  const rule = t.ruleId && db.rules.find(x => x.id === t.ruleId);
+  const meta = (showDate ? Number(t.date.slice(5,7))+'월 '+Number(t.date.slice(8))+'일 · ' : '') + [TYPES[t.type], t.category, t.account, rule ? '매달 '+rule.day+'일' : t.ruleId && '매달 반복'].filter(Boolean).join(' · ');
   const acts = el('div', {className:'acts'}, el('span', {textContent:meta}));
   if(actions) acts.append(actionButtons(t.name, () => startEditTx(t), () => removeTx(t)));
   return el('div', {className:'row'}, el('i', {className:'dot '+t.type}), el('span', {className:'title', textContent:t.name}),
@@ -471,7 +573,7 @@ function renderList(){
   if(!cats.includes(fCat)) fCat = 'all';
   options('fCat', [['all','전체'], ...cats.map(c => [c,c])], fCat);
   const q = fText.trim().normalize('NFC').toLowerCase(), digits = /^[\d,]+원?$/.test(q) ? q.replace(/\D/g,'') : '';
-  const hit = t => !q || (t.name+'\n'+t.category).normalize('NFC').toLowerCase().includes(q) || (digits && String(t.amount).includes(digits));
+  const hit = t => !q || (t.name+'\n'+t.category+'\n'+(t.account||'')).normalize('NFC').toLowerCase().includes(q) || (digits && String(t.amount).includes(digits));
   const list = (allMonths ? [...db.transactions] : inMonth(month)).filter(t => (filter === 'all' || t.type === filter) && (fCat === 'all' || t.category === fCat) && hit(t)).sort(byNewest);
   const filtered = filter !== 'all' || fCat !== 'all' || q !== '';
   $('listHead').textContent = '거래 목록 '+list.length+'건';
@@ -494,27 +596,53 @@ $('fText').oninput = e => { fText = e.target.value; renderList(); };
 $('fReset').onclick = () => { clearFilters(); allMonths = false; renderList(); };
 
 /* ---------- 거래 폼 ---------- */
-function fillCats(selected){
-  const used = db.transactions.filter(t => t.type === txType).map(t => t.category);
-  const cats = [...new Set([...CATS[txType], ...used])];
-  $('txCat').replaceChildren(...cats.map(c => el('option', {value:c, textContent:c})), el('option', {value:NEW, textContent:'+ 직접 입력'}));
-  $('txCat').value = selected && (selected === NEW || cats.includes(selected)) ? selected : cats[0];
-  $('newCatBox').hidden = $('txCat').value !== NEW;
+// 고르거나 직접 입력하는 칸: [select, 직접 입력 칸을 감싼 상자, 직접 입력 칸]
+const PICK = {tx:{cat:['txCat','newCatBox','txNewCat'], acc:['txAcc','newAccBox','txNewAcc']}, ru:{cat:['ruCat','ruNewCatBox','ruNewCat'], acc:['ruAcc','ruNewAccBox','ruNewAcc']}};
+const ACC_LABEL = {income:'입금 통장 (선택)', expense:'출금 통장·카드 (선택)', saving:'입금 통장 (선택)'};
+function fillPick([sel,box,input], list, value){
+  options(sel, [...list, [NEW,'+ 직접 입력']], value); $(box).hidden = value !== NEW; $(input).value = '';
 }
-function setType(v, cat){ txType = v; press($('txType'), v); fillCats(cat); }
+const picked = ([sel,,input]) => ($(sel).value === NEW ? $(input).value : $(sel).value).trim();
+function fillForm(f, type, cat, acc){
+  press($(f+'Type'), type);
+  const all = [...db.transactions, ...db.rules];
+  const cats = [...new Set([...CATS[type], ...all.filter(t => t.type === type).map(t => t.category)])];
+  fillPick(PICK[f].cat, cats.map(c => [c,c]), cats.includes(cat) ? cat : cats[0]);
+  const accs = [...new Set([...all.map(t => t.account), ...db.assets.filter(x => ['예금','투자','현금','카드값'].includes(x.kind)).map(x => x.name)].filter(Boolean))];
+  fillPick(PICK[f].acc, [['','선택 안 함'], ...accs.map(c => [c,c])], accs.includes(acc) ? acc : '');
+  $(f+'AccLabel').textContent = ACC_LABEL[type];
+}
+for(const f in PICK) for(const k in PICK[f]){
+  const [sel,box,input] = PICK[f][k];
+  $(sel).onchange = () => { $(box).hidden = $(sel).value !== NEW; if($(sel).value === NEW) $(input).focus(); };
+}
+const DAYS = Array.from({length:31}, (_,i) => [String(i+1), i === 30 ? '31일 (말일)' : i+1+'일']);
+const dateText = d => { const [y,m,n] = d.split('-').map(Number); return y+'년 '+m+'월 '+n+'일'; };
+const shortNote = day => day > 28 ? ' '+day+'일이 없는 달은 그 달 마지막 날에 기록합니다.' : '';
+function setType(v, cat, acc){ txType = v; fillForm('tx', v, cat, acc); }
+function repHint(){
+  $('repMore').hidden = !$('txRep').checked;
+  const day = Number($('txDay').value), d = $('txDate').value;
+  $('txHint').textContent = d ? '이 거래를 기록하고, 다음은 '+dateText(dueDate(day, shiftMonth(d.slice(0,7),1)))+'에 자동으로 기록합니다.'+shortNote(day) : '';
+}
+function syncDay(){ if($('txDate').value) $('txDay').value = String(Number($('txDate').value.slice(8))); repHint(); }
+options('txDay', DAYS, '1');
+$('txDate').onchange = syncDay; $('txDay').onchange = repHint; $('txRep').onchange = repHint;
 function showErr(id, msg, focus){ $(id).textContent = msg; $(id).hidden = !msg; if(focus) $(focus).focus(); }
 function resetTx(keep){
   editTx = null;
   $('txHead').textContent = '거래 추가'; $('txSave').textContent = '추가'; $('txCancel').hidden = true;
-  $('txAmount').value = $('txName').value = $('txNewCat').value = '';
+  $('txAmount').value = $('txName').value = '';
+  $('txRep').checked = false; $('repBox').hidden = false; $('txRuleNote').hidden = true;
   if(!keep) $('txDate').value = today();
-  setType(keep ? txType : 'expense', keep); showErr('txErr','');
+  setType(keep ? txType : 'expense', keep); syncDay(); showErr('txErr','');
 }
 function startEditTx(t){
   editTx = t.id;
   $('txHead').textContent = '거래 수정'; $('txSave').textContent = '수정 저장'; $('txCancel').hidden = false;
-  $('txAmount').value = comma(t.amount); $('txName').value = t.name; $('txDate').value = t.date; $('txNewCat').value = '';
-  setType(t.type, t.category); showErr('txErr','');
+  $('txAmount').value = comma(t.amount); $('txName').value = t.name; $('txDate').value = t.date;
+  $('txRep').checked = false; $('repBox').hidden = !!t.ruleId; $('txRuleNote').hidden = !t.ruleId;
+  setType(t.type, t.category, t.account); syncDay(); showErr('txErr','');
   window.scrollTo(0,0); $('txAmount').focus({preventScroll:true});
 }
 function removeTx(t){
@@ -524,28 +652,99 @@ function removeTx(t){
   if(save()) toast('삭제했습니다.');
   render();
 }
-$('txType').onclick = e => { const v = e.target.dataset.v; if(v && v !== txType) setType(v); };
-$('txCat').onchange = () => { $('newCatBox').hidden = $('txCat').value !== NEW; if($('txCat').value === NEW) $('txNewCat').focus(); };
+$('txType').onclick = e => { const v = e.target.dataset.v; if(v && v !== txType) setType(v, null, $('txAcc').value); };
 $('txCancel').onclick = () => resetTx();
 $('txForm').onsubmit = e => {
   e.preventDefault();
   const amount = parseMoney($('txAmount').value), name = $('txName').value.trim(), date = $('txDate').value;
-  const category = $('txCat').value === NEW ? $('txNewCat').value.trim() : $('txCat').value;
+  const category = picked(PICK.tx.cat), account = picked(PICK.tx.acc), repeat = $('txRep').checked && !$('repBox').hidden;
   if(!amount) return showErr('txErr','금액을 1원 이상 입력해 주세요.','txAmount');
   if(!name) return showErr('txErr','항목명을 입력해 주세요.','txName');
   if(!date || !$('txDate').validity.valid) return showErr('txErr','날짜를 바르게 선택해 주세요.','txDate');
   if(!category) return showErr('txErr','새 카테고리 이름을 입력해 주세요.','txNewCat');
-  const old = editTx && db.transactions.find(t => t.id === editTx), data = {type:txType, amount, name, date, category};
-  if(old) Object.assign(old, data); else db.transactions.push({id:uid(), ...data, created:Date.now()});
-  const ok = save();
+  if($('txAcc').value === NEW && !account) return showErr('txErr','새 통장·카드 이름을 입력해 주세요.','txNewAcc');
+  const old = editTx && db.transactions.find(t => t.id === editTx), data = {type:txType, amount, name, date, category, account:account || undefined};
+  const tx = old || {id:uid(), created:Date.now()};
+  Object.assign(tx, data); if(!old) db.transactions.push(tx);
+  if(repeat){
+    const rule = {id:uid(), type:txType, amount, name, category, account:account || undefined, day:Number($('txDay').value), last:date.slice(0,7)};
+    db.rules.push(rule); tx.ruleId = rule.id;
+  }
+  const ok = save(), more = repeat ? autoRecord() : 0;
   month = date.slice(0,7);
   clearFilters(); // 방금 저장한 거래가 필터에 가려지지 않게
   if(old) resetTx(); else resetTx(category);
   if(document.activeElement) document.activeElement.blur();
   render();
-  if(ok) toast(old ? '수정했습니다.' : '추가했습니다.');
+  if(ok) toast(repeat ? '매달 반복으로 저장했습니다.'+(more ? ' 지난 달 '+more+'건도 기록했습니다.' : '') : old ? '수정했습니다.' : '추가했습니다.');
 };
 $('filter').onclick = e => { if(e.target.dataset.v){ filter = e.target.dataset.v; renderList(); } };
+
+/* ---------- 고정비 ---------- */
+function ruleRow(x){
+  const d = nextDue(x);
+  return el('div', {className:'row plain'}, el('span', {className:'title', textContent:x.name}), el('span', {className:'amt num t-'+x.type, textContent:won(x.amount)}),
+    el('div', {className:'acts'}, el('span', {}, el('strong', {textContent:'매달 '+x.day+'일'}), ' · '+(x.account ? x.account+(x.type === 'expense' ? '에서 출금' : '에 입금') : '통장 미지정'),
+      el('br'), x.category+' · 다음 기록 '+Number(d.slice(5,7))+'월 '+Number(d.slice(8))+'일'), actionButtons(x.name, () => startEditRu(x), () => removeRu(x))));
+}
+const line = (name, value) => el('div', {className:'line'}, el('span', {textContent:name}), el('span', {className:'num', textContent:won(value)}));
+function renderFixed(fresh){
+  const of = t => db.rules.filter(x => x.type === t).sort((a,b) => a.day-b.day || b.amount-a.amount), sum = l => l.reduce((s,x) => s+x.amount, 0);
+  const ex = of('expense'), sv = of('saving'), inc = of('income'), now = today().slice(0,7);
+  count('fFixed', sum(ex), fresh); count('fSaving', sum(sv), fresh); count('fBoth', sum(ex)+sum(sv), fresh);
+  const spent = inMonth(month).filter(t => t.type === 'expense'), done = sum(spent.filter(t => t.ruleId)), all = sum(spent);
+  $('fMonthHead').textContent = Number(month.slice(5))+'월 지출 한눈에';
+  count('fDone', done, fresh); count('fOther', all-done, fresh); count('fTotal', all, fresh);
+  $('fBarA').style.width = all ? done/all*100+'%' : 0; $('fBarB').style.width = all ? (all-done)/all*100+'%' : 0;
+  $('fLeftRow').hidden = month !== now;
+  count('fLeft', sum(ex.filter(x => x.last < now)), fresh);
+  const fill = (id, l, none) => $(id).replaceChildren(...(l.length ? l.map(ruleRow) : [emptyMsg(none)]));
+  fill('ruleExpense', ex, '아래에서 월세, 통신비 같은 고정비를 등록해 보세요.');
+  fill('ruleSaving', sv, '아래에서 적금, 투자처럼 매달 넣는 돈을 등록해 보세요.');
+  fill('ruleIncome', inc, ''); $('incomeCard').hidden = !inc.length;
+  const acc = new Map(); ex.forEach(x => acc.set(x.account||'', (acc.get(x.account||'')||0)+x.amount));
+  $('accCard').hidden = !ex.some(x => x.account);
+  $('accList').replaceChildren(...[...acc].sort((a,b) => b[1]-a[1]).map(([k,v]) => line(k || '통장 미지정', v)));
+}
+function ruHint(){
+  const day = Number($('ruDay').value), old = editRu && db.rules.find(x => x.id === editRu), now = today().slice(0,7);
+  const next = dueDate(day, old ? shiftMonth(old.last,1) : shiftMonth(now, Number($('ruStart').value)));
+  $('ruHint').textContent = (next <= today() ? dateText(next)+' 거래를 바로 기록하고, 이후 매달 자동으로 기록합니다.' : '다음 기록은 '+dateText(next)+'입니다.')+shortNote(day)
+    +(old ? ' 이미 기록된 거래는 바뀌지 않습니다.' : '');
+}
+options('ruDay', DAYS, '1');
+$('ruDay').onchange = $('ruStart').onchange = ruHint;
+$('ruType').onclick = e => { const v = e.target.dataset.v; if(v && v !== ruType){ ruType = v; fillForm('ru', v, null, $('ruAcc').value); } };
+function resetRu(){
+  editRu = null; $('ruHead').textContent = '매달 반복 추가'; $('ruSave').textContent = '추가'; $('ruCancel').hidden = true; $('ruStartBox').hidden = false;
+  $('ruAmount').value = $('ruName').value = ''; $('ruStart').value = '0'; fillForm('ru', ruType); showErr('ruErr',''); ruHint();
+}
+function startEditRu(x){
+  editRu = x.id; ruType = x.type; $('ruHead').textContent = '매달 반복 수정'; $('ruSave').textContent = '수정 저장'; $('ruCancel').hidden = false; $('ruStartBox').hidden = true;
+  $('ruAmount').value = comma(x.amount); $('ruName').value = x.name; $('ruDay').value = String(x.day); fillForm('ru', x.type, x.category, x.account); showErr('ruErr',''); ruHint();
+  $('ruForm').scrollIntoView({block:'start'}); $('ruAmount').focus({preventScroll:true});
+}
+function removeRu(x){
+  if(!confirm('"'+x.name+'" 매달 반복을 삭제할까요?\n앞으로 자동 기록되지 않습니다. 이미 기록된 거래는 그대로 남습니다.')) return;
+  db.rules = db.rules.filter(y => y.id !== x.id);
+  if(editRu === x.id) resetRu();
+  if(save()) toast('반복을 삭제했습니다.');
+  render();
+}
+$('ruCancel').onclick = resetRu;
+$('ruForm').onsubmit = e => {
+  e.preventDefault();
+  const amount = parseMoney($('ruAmount').value), name = $('ruName').value.trim(), category = picked(PICK.ru.cat), account = picked(PICK.ru.acc);
+  if(!amount) return showErr('ruErr','금액을 1원 이상 입력해 주세요.','ruAmount');
+  if(!name) return showErr('ruErr','항목명을 입력해 주세요.','ruName');
+  if(!category) return showErr('ruErr','새 카테고리 이름을 입력해 주세요.','ruNewCat');
+  if($('ruAcc').value === NEW && !account) return showErr('ruErr','새 통장·카드 이름을 입력해 주세요.','ruNewAcc');
+  const old = editRu && db.rules.find(x => x.id === editRu), data = {type:ruType, amount, name, category, account:account || undefined, day:Number($('ruDay').value)};
+  if(old) Object.assign(old, data); else db.rules.push({id:uid(), ...data, last:shiftMonth(today().slice(0,7), Number($('ruStart').value)-1)});
+  const ok = save(), n = autoRecord(); resetRu(); render();
+  if(document.activeElement) document.activeElement.blur();
+  if(ok) toast((old ? '수정했습니다.' : '추가했습니다.')+(n ? ' 거래 '+n+'건을 기록했습니다.' : ''));
+};
 
 /* ---------- 통계 ---------- */
 let charts = [];
@@ -658,18 +857,19 @@ $('file').onchange = async () => {
   const f = $('file').files[0]; $('file').value = '';
   if(!f) return;
   let c = null; try { c = clean(JSON.parse(await f.text())); } catch(e){}
-  if(!c || (c.skipped && !c.transactions.length && !c.assets.length)) return alert('이 가계부의 백업 파일이 아니거나 파일이 손상되었습니다. 지금 데이터는 그대로입니다.');
-  const msg = '백업 파일: 거래 '+c.transactions.length+'건, 자산·부채 '+c.assets.length+'건'+(c.skipped ? '\n(읽을 수 없는 '+c.skipped+'건은 제외됩니다)' : '')
-    +'\n현재 데이터: 거래 '+db.transactions.length+'건, 자산·부채 '+db.assets.length+'건\n\n현재 데이터를 지우고 백업 내용으로 바꿀까요?';
+  if(!c || (c.skipped && !c.transactions.length && !c.assets.length && !c.rules.length)) return alert('이 가계부의 백업 파일이 아니거나 파일이 손상되었습니다. 지금 데이터는 그대로입니다.');
+  const msg = '백업 파일: 거래 '+c.transactions.length+'건, 자산·부채 '+c.assets.length+'건, 매달 반복 '+c.rules.length+'건'+(c.skipped ? '\n(읽을 수 없는 '+c.skipped+'건은 제외됩니다)' : '')
+    +'\n현재 데이터: 거래 '+db.transactions.length+'건, 자산·부채 '+db.assets.length+'건, 매달 반복 '+db.rules.length+'건\n\n현재 데이터를 지우고 백업 내용으로 바꿀까요?';
   if(!confirm(msg)) return;
-  db = {transactions:c.transactions, assets:c.assets};
-  warn(''); const ok = save(); resetTx(); resetAs(); render();
-  if(ok) toast('복원했습니다.');
+  db = {transactions:c.transactions, assets:c.assets, rules:c.rules};
+  warn(''); const ok = save(), n = autoRecord(); resetTx(); resetAs(); resetRu(); render();
+  if(ok) toast('복원했습니다.'+(n ? ' 밀린 반복 거래 '+n+'건도 기록했습니다.' : ''));
 };
 
 /* ---------- 시작 ---------- */
 $('tabs').onclick = e => { const b = e.target.closest('button'); if(b) go(b.dataset.tab); };
 $('months').onclick = e => { const b = e.target.closest('button'); if(b && b.dataset.v !== month){ month = b.dataset.v; render(true); } if(b) centerMonth(); };
+$('goRule').onclick = () => { resetRu(); $('ruForm').scrollIntoView({block:'start', behavior:calm.matches ? 'auto' : 'smooth'}); $('ruAmount').focus({preventScroll:true}); };
 $('goAdd').onclick = () => go('list');
 // 다른 창에서 바뀐 내용을 반영해 서로 덮어쓰지 않게 합니다.
 addEventListener('storage', e => { if(e.key === KEY || e.key === null){ db = load(); render(); } });
@@ -679,7 +879,10 @@ document.addEventListener('touchstart', () => {}, {passive:true}); // 아이폰�
 let chartFailed = false;
 function chartLoaded(ok){ chartFailed = !ok; if(tab === 'stats') renderStats(true); }
 scroller($('tabs')); scroller($('months'));
-resetTx(); render(true); centerMonth(true);
+function runAuto(){ const n = autoRecord(); if(n) toast('매달 반복 거래 '+n+'건을 자동으로 기록했습니다.'); return n; }
+// 앱을 켜 둔 채 날짜가 바뀌어도, 다시 화면으로 돌아오면 기록합니다.
+document.addEventListener('visibilitychange', () => { if(!document.hidden && runAuto()) render(); });
+runAuto(); resetTx(); resetRu(); render(true); centerMonth(true);
 </script>
 <script async src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js" onload="chartLoaded(true)" onerror="chartLoaded(false)"></script>
 </body>
